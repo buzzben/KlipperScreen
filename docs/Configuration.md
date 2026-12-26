@@ -62,7 +62,7 @@ Write in the file only the options that need to be changed, and restart KlipperS
 !!! note
     A few other settings are editable in the UI but live on their own panels instead of the main Settings menu:
 
-    - **Move panel** → Invert X Y or Z, XY and Z Speeds (mm/s)
+    - **Move panel** → Invert X Y or Z, XY and Z Speeds (mm/s), Confirm Disable Motors (`confirm_disable_motors`)
     - **Files / Job panel** → Print View (thumbs or list), Print Sort Direction
 
 ## Settings not changeable in the UI

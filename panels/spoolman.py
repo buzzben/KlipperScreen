@@ -186,6 +186,9 @@ class Panel(ScreenPanel):
             self.timeFormat = "%Y-%m-%d %I:%M %p"
         self.active_spool_id = None
         SpoolmanSpool.theme_path = screen.theme
+        # The icon SVG is cached at class level; drop it so a theme switch
+        # (which reinitializes this panel) picks up the new theme's spool.svg.
+        SpoolmanSpool._spool_icon = None
         GObject.type_register(SpoolmanSpool)
         self._filters = {}
         self._model = Gtk.TreeStore(SpoolmanSpool.__gtype__)
@@ -501,7 +504,7 @@ class Panel(ScreenPanel):
         )
 
     def _load_spools_cb(self, spools):
-        if not spools:
+        if spools is None:
             self._screen.show_popup_message(_("Error trying to fetch spools"))
             return
         self._model.clear()

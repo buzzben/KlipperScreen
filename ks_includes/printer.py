@@ -5,6 +5,8 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib
 
+from ks_includes.functions import natural_sort_key
+
 
 class Printer:
     def __init__(self, state_cb, state_callbacks):
@@ -29,10 +31,10 @@ class Printer:
         self.spoolman = False
         self.active_spool_id = None
         self.active_spool = None
-        self.active_spool_checked = False
         self.temp_devices = self.sensors = None
         self.system_info = {}
         self.warnings = []
+        self.save_config_pending = False
 
     def reinit(self, printer_info, data):
         self.config = data["configfile"]["config"]
@@ -51,9 +53,9 @@ class Printer:
         self.stop_tempstore_updates()
         self.system_info.clear()
         self.warnings = []
+        self.save_config_pending = False
         self.active_spool_id = None
         self.active_spool = None
-        self.active_spool_checked = False
 
         for x in self.config.keys():
             # Support for hiding devices by name
@@ -72,9 +74,10 @@ class Printer:
                 "heater_generic",
                 "temperature_sensor",
                 "temperature_fan",
+                "z_thermal_adjust",
             ):
                 self.data[x] = {"temperature": 0}
-                if section != "temperature_sensor":
+                if section not in ("temperature_sensor", "z_thermal_adjust"):
                     self.data[x]["target"] = 0
                 self.tempdevcount += 1
             elif section in ("fan", "controller_fan", "heater_fan", "fan_generic"):
@@ -86,7 +89,8 @@ class Printer:
             elif section in ("led", "neopixel", "dotstar", "pca9533", "pca9632"):
                 self.ledcount += 1
 
-        self.tools = sorted(self.tools)
+        # The list index is the T/M104 T tool number, so extruderN must sit at index N
+        self.tools = sorted(self.tools, key=natural_sort_key)
         self.log_counts(printer_info)
         self.process_update(data)
 
@@ -123,6 +127,8 @@ class Printer:
                     self.config.update(data[x]["config"])
                 if "warnings" in data[x]:
                     self.warnings = data[x]["warnings"]
+                if "save_config_pending" in data[x]:
+                    self.save_config_pending = bool(data[x]["save_config_pending"])
             if x not in self.data:
                 self.data[x] = {}
             self.data[x].update(data[x])
@@ -187,7 +193,11 @@ class Printer:
 
     def get_macro(self, macro):
         return next(
-            (self.config[key] for key in self.config.keys() if key.find(macro) > -1),
+            (
+                self.config[section]
+                for section in self.get_config_section_list("gcode_macro ")
+                if section[12:].strip() == macro
+            ),
             False,
         )
 
@@ -227,6 +237,11 @@ class Printer:
 
     def get_temp_sensors(self):
         return self.get_config_section_list("temperature_sensor")
+
+    def get_z_thermal_adjust(self):
+        if self.config_section_exists("z_thermal_adjust"):
+            return ["z_thermal_adjust"]
+        return []
 
     def get_filament_sensors(self):
         if self.sensors is None:
@@ -342,9 +357,6 @@ class Printer:
             return self.config[pin]["value"]
         return 0
 
-    def get_temp_store_devices(self):
-        return list(self.tempstore)
-
     def device_has_target(self, device):
         return device in self.data and "target" in self.data[device]
 
@@ -377,7 +389,11 @@ class Printer:
         if self.temp_devices is None:
             devices = [device for device in self.tools if not device.startswith("extruder_stepper")]
             self.temp_devices = (
-                devices + self.get_heaters() + self.get_temp_sensors() + self.get_temp_fans()
+                devices
+                + self.get_heaters()
+                + self.get_temp_sensors()
+                + self.get_temp_fans()
+                + self.get_z_thermal_adjust()
             )
         return self.temp_devices
 
